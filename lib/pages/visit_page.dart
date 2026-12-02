@@ -2,13 +2,18 @@ import 'package:app/theme/app_colors.dart';
 import 'package:app/utils/routes.dart';
 import 'package:app/widgets/bottom_navbar.dart';
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:app/services/visit_service.dart';
 
 class VisitBooking {
+  final String id;
   final String image;
   final String propertyName;
   final String location;
   final String price;
 
+  final String brokerId;
   final String brokerName;
   final String brokerImage;
   final String brokerPhone;
@@ -29,10 +34,12 @@ class VisitBooking {
   String status;
 
   VisitBooking({
+    required this.id,
     required this.image,
     required this.propertyName,
     required this.location,
     required this.price,
+    required this.brokerId,
     required this.brokerName,
     required this.brokerImage,
     required this.brokerPhone,
@@ -48,49 +55,31 @@ class VisitBooking {
     required this.contactMethod,
     required this.status,
   });
-}
 
-class VisitStore {
-  static final List<VisitBooking> bookings = [
-    VisitBooking(
-      image: 'assets/House1.png',
-      propertyName: 'Luxury Family Home',
-      location: 'Ahmedabad, Gujarat',
-      price: '₹92 Lakh',
-      brokerName: 'Dhruval',
-      brokerImage: 'assets/Dhruval_Broker.png',
-      brokerPhone: '+91 98765 43210',
-      brokerEmail: 'dhruval@estatex.com',
-      brokerRating: '4.9',
-      visitorName: 'Bhargav',
-      mobileNumber: '9876543210',
-      date: DateTime.now().add(const Duration(days: 2)),
-      time: '11:00 AM',
-      numberOfVisitors: 2,
-      purpose: 'Buying',
-      message: '',
-      contactMethod: 'App',
-      status: 'Completed',
-    ),
-  ];
-
-  static bool isSlotBooked({
-    required String brokerName,
-    required DateTime date,
-    required String time,
-  }) {
-    for (final booking in bookings) {
-      if (booking.brokerName == brokerName &&
-          booking.date.year == date.year &&
-          booking.date.month == date.month &&
-          booking.date.day == date.day &&
-          booking.time == time &&
-          booking.status != 'Cancelled') {
-        return true;
-      }
-    }
-
-    return false;
+  factory VisitBooking.fromFirestore(DocumentSnapshot doc) {
+    final data = doc.data() as Map<String, dynamic>;
+    return VisitBooking(
+      id: doc.id,
+      image: data['propertyImage'] ?? '',
+      propertyName: data['propertyName'] ?? '',
+      location: data['location'] ?? '',
+      price: data['price'] ?? '',
+      brokerId: data['brokerId'] ?? '',
+      brokerName: data['brokerName'] ?? '',
+      brokerImage: data['brokerImage'] ?? '',
+      brokerPhone: data['brokerPhone'] ?? '',
+      brokerEmail: data['brokerEmail'] ?? '',
+      brokerRating: data['brokerRating'] ?? '0.0',
+      visitorName: data['visitorName'] ?? '',
+      mobileNumber: data['visitorPhone'] ?? '',
+      date: (data['date'] as Timestamp).toDate(),
+      time: data['time'] ?? '',
+      numberOfVisitors: data['numberOfVisitors'] ?? 1,
+      purpose: data['purpose'] ?? '',
+      message: data['message'] ?? '',
+      contactMethod: data['contactMethod'] ?? '',
+      status: data['status'] ?? 'Pending',
+    );
   }
 }
 
@@ -102,6 +91,29 @@ class VisitsPage extends StatefulWidget {
 }
 
 class _VisitsPageState extends State<VisitsPage> {
+  final VisitService _visitService = VisitService();
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  List<VisitBooking> bookings = [];
+  bool isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadVisits();
+  }
+
+  void _loadVisits() {
+    final userId = _auth.currentUser?.uid;
+    if (userId != null) {
+      _visitService.getBuyerVisits(userId).listen((snapshot) {
+        setState(() {
+          bookings = snapshot.docs.map((doc) => VisitBooking.fromFirestore(doc)).toList();
+          isLoading = false;
+        });
+      });
+    }
+  }
+
   String formatDate(DateTime date) {
     return '${date.day.toString().padLeft(2, '0')}/'
         '${date.month.toString().padLeft(2, '0')}/'
@@ -308,16 +320,14 @@ class _VisitsPageState extends State<VisitsPage> {
               child: const Text('No'),
             ),
             TextButton(
-              onPressed: () {
-                setState(() {
-                  booking.status = 'Cancelled';
-                });
-
+              onPressed: () async {
+                await _visitService.cancelVisit(booking.id);
                 Navigator.pop(context);
-
-                ScaffoldMessenger.of(this.context).showSnackBar(
-                  const SnackBar(content: Text('Visit cancelled successfully')),
-                );
+                if (mounted) {
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    const SnackBar(content: Text('Visit cancelled successfully')),
+                  );
+                }
               },
               child: const Text(
                 'Cancel Visit',
@@ -393,41 +403,43 @@ class _VisitsPageState extends State<VisitsPage> {
           const SizedBox(width: 6),
         ],
       ),
-      body: VisitStore.bookings.isEmpty
-          ? const Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.calendar_month_outlined,
-                    size: 70,
-                    color: AppColors.textSecondary,
+      body: isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : bookings.isEmpty
+              ? const Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.calendar_month_outlined,
+                        size: 70,
+                        color: AppColors.textSecondary,
+                      ),
+                      SizedBox(height: 14),
+                      Text(
+                        'No property visits',
+                        style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      SizedBox(height: 6),
+                      Text(
+                        'Your booked visits will appear here',
+                        style: TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
                   ),
-                  SizedBox(height: 14),
-                  Text(
-                    'No property visits',
-                    style: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  SizedBox(height: 6),
-                  Text(
-                    'Your booked visits will appear here',
-                    style: TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
-              ),
-            )
-          : ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-              itemCount: VisitStore.bookings.length,
-              itemBuilder: (context, index) {
-                final booking = VisitStore.bookings[index];
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+                  itemCount: bookings.length,
+                  itemBuilder: (context, index) {
+                    final booking = bookings[index];
 
                 return Container(
                   margin: const EdgeInsets.only(bottom: 16),

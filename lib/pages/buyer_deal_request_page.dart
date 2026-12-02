@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:app/theme/app_colors.dart';
 import 'package:app/utils/routes.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:app/services/deal_service.dart';
 
 class BuyerDealRequestPage extends StatefulWidget {
   const BuyerDealRequestPage({super.key});
@@ -11,8 +14,13 @@ class BuyerDealRequestPage extends StatefulWidget {
 
 class _BuyerDealRequestPageState extends State<BuyerDealRequestPage> {
   final TextEditingController messageController = TextEditingController();
+  final DealService _dealService = DealService();
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   Map<String, dynamic> deal = {};
+  bool isLoading = false;
+  String? dealId;
 
   @override
   void dispose() {
@@ -191,7 +199,7 @@ class _BuyerDealRequestPageState extends State<BuyerDealRequestPage> {
               width: double.infinity,
               height: 52,
               child: ElevatedButton(
-                onPressed: sendDealRequest,
+                onPressed: isLoading ? null : sendDealRequest,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,
@@ -200,10 +208,19 @@ class _BuyerDealRequestPageState extends State<BuyerDealRequestPage> {
                     borderRadius: BorderRadius.circular(13),
                   ),
                 ),
-                child: const Text(
-                  "Send Deal Request",
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                ),
+                child: isLoading
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                        ),
+                      )
+                    : const Text(
+                        "Send Deal Request",
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                      ),
               ),
             ),
           ],
@@ -368,19 +385,70 @@ class _BuyerDealRequestPageState extends State<BuyerDealRequestPage> {
     );
   }
 
-  void sendDealRequest() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Deal request sent to the broker")),
-    );
+  Future<void> sendDealRequest() async {
+    if (isLoading) return;
 
-    Future.delayed(const Duration(milliseconds: 500), () {
+    setState(() {
+      isLoading = true;
+    });
+
+    try {
+      final user = _auth.currentUser;
+      if (user == null) {
+        throw Exception('User not logged in');
+      }
+
+      // Get user data
+      final userDoc = await _firestore.collection('users').doc(user.uid).get();
+      final userData = userDoc.data() ?? {};
+
+      // Create deal request
+      dealId = await _dealService.createDealRequest(
+        propertyId: deal['propertyId'] ?? '',
+        propertyName: deal['propertyName'] ?? '',
+        propertyImage: deal['propertyImage'] ?? '',
+        location: deal['location'] ?? '',
+        price: deal['price'] ?? '',
+        brokerId: deal['brokerId'] ?? '',
+        brokerName: deal['brokerName'] ?? '',
+        buyerId: user.uid,
+        buyerName: userData['name'] ?? userData['fullName'] ?? 'Buyer',
+        buyerPhone: userData['phone'] ?? userData['phoneNumber'] ?? '',
+        buyerEmail: userData['email'] ?? user.email ?? '',
+        message: messageController.text.trim(),
+      );
+
       if (!mounted) return;
 
-      Navigator.pushReplacementNamed(
-        context,
-        MyRoutes.buyerDealDocumentsRoute,
-        arguments: {...deal, "dealStatus": "Accepted"},
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Deal request sent to the broker")),
       );
-    });
+
+      Future.delayed(const Duration(milliseconds: 500), () {
+        if (!mounted) return;
+
+        Navigator.pushReplacementNamed(
+          context,
+          MyRoutes.buyerDealDocumentsRoute,
+          arguments: {
+            ...deal,
+            "dealStatus": "Accepted",
+            "dealId": dealId,
+          },
+        );
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to send deal request: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
+    }
   }
 }

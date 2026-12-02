@@ -1,15 +1,64 @@
-import 'package:app/pages/visit_page.dart';
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:app/services/wishlist_service.dart';
+import 'package:app/services/visit_service.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:app/theme/app_colors.dart';
 import 'package:app/utils/routes.dart';
 import 'package:app/widgets/bottom_navbar.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+// Shows network, base64, local file and asset images
+Widget _wishlistImage(String image, double size) {
+  Widget placeholder() => Container(
+    width: size,
+    height: size,
+    color: AppColors.background,
+    child: const Icon(Icons.home_outlined, color: AppColors.primary),
+  );
+
+  if (image.isEmpty) return placeholder();
+
+  ImageProvider provider;
+
+  try {
+    if (image.startsWith('http')) {
+      provider = NetworkImage(image);
+    } else if (image.startsWith('data:image')) {
+      provider = MemoryImage(base64Decode(image.split(',').last));
+    } else if (File(image).existsSync()) {
+      provider = FileImage(File(image));
+    } else {
+      provider = AssetImage(image);
+    }
+  } catch (_) {
+    return placeholder();
+  }
+
+  return Image(
+    image: provider,
+    width: size,
+    height: size,
+    fit: BoxFit.cover,
+    errorBuilder: (_, _, _) => placeholder(),
+  );
+}
+
+// The Visits page receives asset paths, so other image types use the app logo
+String _assetOrLogo(String image) =>
+    image.startsWith('assets/') ? image : 'assets/Estate.png';
+
 class WishlistProperty {
+  final String id;
   final String image;
   final String name;
   final String location;
   final String price;
   final String type;
+  final String brokerId;
   final String brokerName;
   final String brokerImage;
   final String brokerPhone;
@@ -17,11 +66,13 @@ class WishlistProperty {
   final String brokerRating;
 
   const WishlistProperty({
+    this.id = '',
     required this.image,
     required this.name,
     required this.location,
     required this.price,
     required this.type,
+    this.brokerId = '',
     required this.brokerName,
     required this.brokerImage,
     required this.brokerPhone,
@@ -38,61 +89,111 @@ class WishlistPage extends StatefulWidget {
 }
 
 class _WishlistPageState extends State<WishlistPage> {
-  final List<WishlistProperty> wishlist = [
-    const WishlistProperty(
-      image: 'assets/House.png',
-      name: 'Modern Family House',
-      location: 'Rajkot, Gujarat',
-      price: '₹85 Lakh',
-      type: 'House',
-      brokerName: 'Hiren Makvana',
-      brokerImage: 'assets/Hiren_Broker.png',
-      brokerPhone: '+91 98765 43210',
-      brokerEmail: 'Hiren@estatex.com',
-      brokerRating: '4.9',
-    ),
-    const WishlistProperty(
-      image: 'assets/Apartment.png',
-      name: 'Premium City Apartment',
-      location: 'Ahmedabad, Gujarat',
-      price: '₹72 Lakh',
-      type: 'Apartment',
-      brokerName: ' Dhruval',
-      brokerImage: 'assets/Dhruval_Broker.png',
-      brokerPhone: '+91 98765 12345',
-      brokerEmail: 'dhruval@estatex.com',
-      brokerRating: '4.8',
-    ),
-    const WishlistProperty(
-      image: 'assets/Vila.png',
-      name: 'Premium Garden Villa',
-      location: 'Gandhinagar, Gujarat',
-      price: '₹1.25 Cr',
-      type: 'Villa',
-      brokerName: 'Bhargav',
-      brokerImage: 'assets/Bhargav.png',
-      brokerPhone: '+91 98765 67890',
-      brokerEmail: 'bhargav@estatex.com',
-      brokerRating: '4.7',
-    ),
-    const WishlistProperty(
-      image: 'assets/Plot.png',
-      name: 'Residential Plot',
-      location: 'Rajkot, Gujarat',
-      price: '₹38 Lakh',
-      type: 'Plot',
-      brokerName: 'Hiren Makvana',
-      brokerImage: 'assets/Hiren_Broker.png',
-      brokerPhone: '+91 98765 24680',
-      brokerEmail: 'Hiren@estatex.com',
-      brokerRating: '4.9',
-    ),
-  ];
+  final WishlistService _wishlistService = WishlistService();
 
-  void removeProperty(int index) {
+  List<WishlistProperty> wishlist = [];
+  bool isLoading = true;
+  bool hasError = false;
+  StreamSubscription? _subscription;
+
+  @override
+  void initState() {
+    super.initState();
+
+    if (FirebaseAuth.instance.currentUser == null) {
+      isLoading = false;
+      return;
+    }
+
+    _subscription = _wishlistService.getWishlist().listen((snapshot) async {
+      try {
+        final items = await Future.wait(snapshot.docs.map(_toProperty));
+
+        if (!mounted) return;
+
+        setState(() {
+          wishlist = items;
+          isLoading = false;
+          hasError = false;
+        });
+      } catch (e) {
+        _showError(e);
+      }
+    }, onError: _showError);
+  }
+
+  void _showError(Object error) {
+    debugPrint('Wishlist load error: $error');
+
+    if (!mounted) return;
+
     setState(() {
-      wishlist.removeAt(index);
+      isLoading = false;
+      hasError = true;
     });
+  }
+
+  Future<WishlistProperty> _toProperty(
+    QueryDocumentSnapshot<Map<String, dynamic>> doc,
+  ) async {
+    final data = doc.data();
+    final brokerId = (data['brokerId'] ?? '').toString();
+    Map<String, dynamic> broker = {};
+
+    if (brokerId.isNotEmpty) {
+      try {
+        final user = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(brokerId)
+            .get();
+        broker = user.data() ?? {};
+      } catch (e) {
+        debugPrint('Broker load error: $e');
+      }
+    }
+
+    String read(List<String> keys, String fallback) {
+      for (final key in keys) {
+        final value = (broker[key] ?? '').toString().trim();
+        if (value.isNotEmpty) return value;
+      }
+      return fallback;
+    }
+
+    return WishlistProperty(
+      id: doc.id,
+      image: (data['image'] ?? '').toString(),
+      name: (data['name'] ?? 'Property').toString(),
+      location: (data['location'] ?? '').toString(),
+      price: (data['price'] ?? '').toString(),
+      type: (data['type'] ?? '').toString(),
+      brokerId: brokerId,
+      brokerName: read(['name', 'fullName', 'displayName'], 'Broker'),
+      brokerImage: read(['photoUrl', 'profileImage', 'image'], ''),
+      brokerPhone: read(['phone', 'phoneNumber', 'mobile'], ''),
+      brokerEmail: read(['email'], ''),
+      brokerRating: read(['rating'], 'N/A'),
+    );
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
+  }
+
+  Future<void> removeProperty(int index) async {
+    try {
+      await _wishlistService.remove(wishlist[index].id);
+    } catch (e) {
+      debugPrint('Wishlist remove error: $e');
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not remove property')),
+      );
+    }
   }
 
   void openBookingForm(WishlistProperty property) {
@@ -148,7 +249,18 @@ class _WishlistPageState extends State<WishlistPage> {
           const SizedBox(width: 6),
         ],
       ),
-      body: wishlist.isEmpty
+      body: isLoading
+          ? const Center(
+              child: CircularProgressIndicator(color: AppColors.primary),
+            )
+          : hasError
+          ? const Center(
+              child: Text(
+                'Unable to load wishlist',
+                style: TextStyle(color: AppColors.textSecondary),
+              ),
+            )
+          : wishlist.isEmpty
           ? const Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -200,12 +312,7 @@ class _WishlistPageState extends State<WishlistPage> {
                           children: [
                             ClipRRect(
                               borderRadius: BorderRadius.circular(12),
-                              child: Image.asset(
-                                property.image,
-                                width: 105,
-                                height: 105,
-                                fit: BoxFit.cover,
-                              ),
+                              child: _wishlistImage(property.image, 105),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -284,9 +391,8 @@ class _WishlistPageState extends State<WishlistPage> {
                         const SizedBox(height: 12),
                         Row(
                           children: [
-                            CircleAvatar(
-                              radius: 18,
-                              backgroundImage: AssetImage(property.brokerImage),
+                            ClipOval(
+                              child: _wishlistImage(property.brokerImage, 36),
                             ),
                             const SizedBox(width: 9),
                             Expanded(
@@ -386,6 +492,8 @@ class VisitBookingFormPage extends StatefulWidget {
 
 class _VisitBookingFormPageState extends State<VisitBookingFormPage> {
   final formKey = GlobalKey<FormState>();
+  final VisitService _visitService = VisitService();
+  final FirebaseAuth _auth = FirebaseAuth.instance;
 
   final visitorNameController = TextEditingController();
   final mobileController = TextEditingController();
@@ -398,6 +506,7 @@ class _VisitBookingFormPageState extends State<VisitBookingFormPage> {
   String selectedContactMethod = 'App';
   int numberOfVisitors = 1;
   bool termsAccepted = false;
+  Set<String> bookedSlots = {};
 
   final List<String> timeSlots = [
     '10:00 AM',
@@ -431,23 +540,38 @@ class _VisitBookingFormPageState extends State<VisitBookingFormPage> {
       setState(() {
         selectedDate = date;
         selectedTime = null;
+        bookedSlots.clear();
       });
+      _loadBookedSlots();
+    }
+  }
+
+  Future<void> _loadBookedSlots() async {
+    if (selectedDate != null) {
+      final newBookedSlots = <String>{};
+      for (final time in timeSlots) {
+        final isBooked = await _visitService.isSlotBooked(
+          brokerId: widget.property.brokerId,
+          date: selectedDate!,
+          time: time,
+        );
+        if (isBooked) {
+          newBookedSlots.add(time);
+        }
+      }
+      if (mounted) {
+        setState(() {
+          bookedSlots = newBookedSlots;
+        });
+      }
     }
   }
 
   bool isSlotBooked(String time) {
-    if (selectedDate == null) {
-      return false;
-    }
-
-    return VisitStore.isSlotBooked(
-      brokerName: widget.property.brokerName,
-      date: selectedDate!,
-      time: time,
-    );
+    return bookedSlots.contains(time);
   }
 
-  void confirmBooking() {
+  Future<void> confirmBooking() async {
     if (!formKey.currentState!.validate()) {
       return;
     }
@@ -491,83 +615,48 @@ class _VisitBookingFormPageState extends State<VisitBookingFormPage> {
       return;
     }
 
-    final booking = VisitBooking(
-      image: widget.property.image,
-      propertyName: widget.property.name,
-      location: widget.property.location,
-      price: widget.property.price,
-      brokerName: widget.property.brokerName,
-      brokerImage: widget.property.brokerImage,
-      brokerPhone: widget.property.brokerPhone,
-      brokerEmail: widget.property.brokerEmail,
-      brokerRating: widget.property.brokerRating,
-      visitorName: visitorNameController.text.trim(),
-      mobileNumber: mobileController.text.trim(),
-      date: selectedDate!,
-      time: selectedTime!,
-      numberOfVisitors: numberOfVisitors,
-      purpose: selectedPurpose,
-      message: messageController.text.trim(),
-      contactMethod: selectedContactMethod,
-      status: 'Pending',
-    );
+    try {
+      final userId = _auth.currentUser?.uid;
+      if (userId == null) {
+        throw Exception('User not logged in');
+      }
 
-    VisitStore.bookings.add(booking);
+      await _visitService.bookVisit(
+        propertyId: widget.property.id,
+        propertyName: widget.property.name,
+        propertyImage: _assetOrLogo(widget.property.image),
+        location: widget.property.location,
+        price: widget.property.price,
+        brokerId: widget.property.brokerId,
+        brokerName: widget.property.brokerName,
+        brokerImage: _assetOrLogo(widget.property.brokerImage),
+        brokerPhone: widget.property.brokerPhone,
+        brokerEmail: widget.property.brokerEmail,
+        brokerRating: widget.property.brokerRating,
+        visitorName: visitorNameController.text.trim(),
+        visitorId: userId,
+        visitorPhone: mobileController.text.trim(),
+        date: selectedDate!,
+        time: selectedTime!,
+        numberOfVisitors: numberOfVisitors,
+        purpose: selectedPurpose,
+        message: messageController.text.trim(),
+        contactMethod: selectedContactMethod,
+      );
 
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
-          title: const Row(
-            children: [
-              Icon(
-                Icons.check_circle_rounded,
-                color: AppColors.success,
-                size: 28,
-              ),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Visit Requested',
-                  style: TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 19,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          content: const Text(
-            'Your property visit request has been submitted successfully. The broker will confirm your visit.',
-            style: TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 14,
-              height: 1.5,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-                Navigator.pop(context);
-              },
-              child: const Text(
-                'Done',
-                style: TextStyle(
-                  color: AppColors.primary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
+      if (mounted) {
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Visit booked successfully')),
         );
-      },
-    );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to book visit: $e')),
+        );
+      }
+    }
   }
 
   Widget sectionTitle(String title) {
@@ -644,12 +733,7 @@ class _VisitBookingFormPageState extends State<VisitBookingFormPage> {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: Image.asset(
-                      widget.property.image,
-                      width: 85,
-                      height: 85,
-                      fit: BoxFit.cover,
-                    ),
+                    child: _wishlistImage(widget.property.image, 85),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -713,9 +797,8 @@ class _VisitBookingFormPageState extends State<VisitBookingFormPage> {
               ),
               child: Row(
                 children: [
-                  CircleAvatar(
-                    radius: 22,
-                    backgroundImage: AssetImage(widget.property.brokerImage),
+                  ClipOval(
+                    child: _wishlistImage(widget.property.brokerImage, 44),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -910,7 +993,7 @@ class _VisitBookingFormPageState extends State<VisitBookingFormPage> {
                 spacing: 8,
                 runSpacing: 8,
                 children: timeSlots.map((time) {
-                  final booked = isSlotBooked(time);
+                  final booked = bookedSlots.contains(time);
                   final selected = selectedTime == time;
 
                   return ChoiceChip(

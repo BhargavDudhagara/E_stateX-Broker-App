@@ -4,6 +4,7 @@ class MyRoutes {
   static const String loginRoute = '/login';
   static const String registerRoute = '/register';
   static String forgotPasswordRoute = "/forgot-password";
+  static String otpVerificationRoute = "/otp-verification";
   static String resetPasswordRoute = "/reset-password";
 
 

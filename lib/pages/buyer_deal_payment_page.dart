@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:app/theme/app_colors.dart';
+import 'package:app/services/deal_service.dart';
 
 class BuyerDealPaymentPage extends StatefulWidget {
   const BuyerDealPaymentPage({super.key});
@@ -10,6 +11,8 @@ class BuyerDealPaymentPage extends StatefulWidget {
 
 class _BuyerDealPaymentPageState extends State<BuyerDealPaymentPage> {
   Map<String, dynamic> deal = {};
+  final DealService _dealService = DealService();
+  bool isLoading = false;
 
   String selectedInterest = "High";
   String selectedPaymentMethod = "Bank Transfer";
@@ -200,7 +203,7 @@ class _BuyerDealPaymentPageState extends State<BuyerDealPaymentPage> {
               width: double.infinity,
               height: 52,
               child: ElevatedButton(
-                onPressed: submitPaymentDetails,
+                onPressed: isLoading ? null : submitPaymentDetails,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,
@@ -209,10 +212,19 @@ class _BuyerDealPaymentPageState extends State<BuyerDealPaymentPage> {
                     borderRadius: BorderRadius.circular(13),
                   ),
                 ),
-                child: const Text(
-                  "Submit Details",
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                ),
+                child: isLoading
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                        ),
+                      )
+                    : const Text(
+                        "Submit Details",
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                      ),
               ),
             ),
           ],
@@ -393,7 +405,9 @@ class _BuyerDealPaymentPageState extends State<BuyerDealPaymentPage> {
     );
   }
 
-  void submitPaymentDetails() {
+  Future<void> submitPaymentDetails() async {
+    if (isLoading) return;
+
     if (advanceController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Please enter expected advance amount")),
@@ -401,8 +415,39 @@ class _BuyerDealPaymentPageState extends State<BuyerDealPaymentPage> {
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Payment details submitted successfully")),
-    );
+    setState(() {
+      isLoading = true;
+    });
+
+    try {
+      final dealId = deal['dealId']?.toString();
+      if (dealId != null && dealId.isNotEmpty) {
+        await _dealService.updatePaymentStatus(dealId, 'Submitted');
+        await _dealService.updateDealDetails(dealId, {
+          'advanceAmount': advanceController.text.trim(),
+          'paymentMethod': selectedPaymentMethod,
+          'interest': selectedInterest,
+          'note': noteController.text.trim(),
+        });
+      }
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Payment details submitted successfully")),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to submit payment details: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
+    }
   }
 }

@@ -1,6 +1,9 @@
 import 'package:app/theme/app_colors.dart';
 import 'package:app/widgets/bottom_navbar.dart';
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:app/services/notification_service.dart';
 
 class NotificationPage extends StatefulWidget {
   const NotificationPage({super.key});
@@ -10,102 +13,64 @@ class NotificationPage extends StatefulWidget {
 }
 
 class _NotificationPageState extends State<NotificationPage> {
-  // ==================== STATIC NOTIFICATIONS ====================
+  final NotificationService _notificationService = NotificationService();
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  List<Map<String, dynamic>> notifications = [];
+  bool isLoading = true;
 
-  final List<Map<String, dynamic>> notifications = [
-    // {
-    //   'icon': Icons.calendar_month_rounded,
-    //   'title': 'Visit Confirmed',
-    //   'message': 'Your visit for Luxury Family Home has been confirmed by the broker.',
-    //   'time': '10 min ago',
-    //   'type': 'visit',
-    //   'isRead': false,
-    // },
-    // {
-    //   'icon': Icons.home_work_outlined,
-    //   'title': 'New Property Available',
-    //   'message':
-    //       'A new property matching your preferences is now available in Rajkot.',
-    //   'time': '1 hour ago',
-    //   'type': 'property',
-    //   'isRead': false,
-    // },
-    {
-      'icon': Icons.favorite_rounded,
-      'title': 'Wishlist Update',
-      'message': 'The price of Modern Family House has recently been updated.',
-      'time': '3 hours ago',
-      'type': 'wishlist',
-      'isRead': true,
-    },
-    {
-      'icon': Icons.person_outline_rounded,
-      'title': 'Broker Message',
-      'message':
-          'Rajesh Patel sent you an update regarding your property visit.',
-      'time': 'Yesterday',
-      'type': 'broker',
-      'isRead': true,
-    },
-    {
-      'icon': Icons.price_change_outlined,
-      'title': 'Price Update',
-      'message': 'A property in your wishlist has received a new price update.',
-      'time': 'Yesterday',
-      'type': 'price',
-      'isRead': true,
-    },
-    {
-      'icon': Icons.verified_outlined,
-      'title': 'Profile Verified',
-      'message': 'Your EstateX profile has been successfully verified.',
-      'time': '2 days ago',
-      'type': 'account',
-      'isRead': true,
-    },
-  ];
-
-  // ==================== UNREAD COUNT ====================
-
-  /*
-  int get unreadCount {
-    return notifications
-        .where((item) => item['isRead'] == false)
-        .length;
+  @override
+  void initState() {
+    super.initState();
+    _loadNotifications();
   }
-  */
 
-  // ==================== MARK ALL AS READ ====================
-
-  /*
-  void markAllAsRead() {
-    setState(() {
-      for (final notification in notifications) {
-        notification['isRead'] = true;
-      }
-    });
+  void _loadNotifications() {
+    final userId = _auth.currentUser?.uid;
+    if (userId != null) {
+      _notificationService.getUserNotifications(userId).listen((snapshot) {
+        setState(() {
+          notifications = snapshot.docs.map((doc) {
+            final data = doc.data() as Map<String, dynamic>;
+            return {
+              'id': doc.id,
+              'title': data['title'] ?? '',
+              'message': data['body'] ?? '',
+              'time': _formatTimestamp(data['sentAt']),
+              'type': 'general',
+              'isRead': (data['readBy'] as List<dynamic>?)?.contains(userId) ?? false,
+            };
+          }).toList();
+          isLoading = false;
+        });
+      });
+    }
   }
-  */
+
+  String _formatTimestamp(dynamic timestamp) {
+    if (timestamp == null) return 'Just now';
+    
+    final DateTime dateTime = timestamp is Timestamp 
+        ? timestamp.toDate() 
+        : DateTime.tryParse(timestamp.toString()) ?? DateTime.now();
+    
+    final now = DateTime.now();
+    final difference = now.difference(dateTime);
+
+    if (difference.inMinutes < 1) return 'Just now';
+    if (difference.inMinutes < 60) return '${difference.inMinutes} min ago';
+    if (difference.inHours < 24) return '${difference.inHours} hour ago';
+    if (difference.inDays < 7) return '${difference.inDays} day ago';
+    return '${(difference.inDays / 7).floor()} week ago';
+  }
 
   // ==================== MARK SINGLE NOTIFICATION ====================
 
-  /*
-  void markAsRead(int index) {
-    setState(() {
-      notifications[index]['isRead'] = true;
-    });
+  void markAsRead(String notificationId) async {
+    final userId = _auth.currentUser?.uid;
+    if (userId != null) {
+      await _notificationService.markAsRead(notificationId, userId);
+    }
   }
-  */
-
-  // ==================== DELETE NOTIFICATION ====================
-
-  /*
-  void deleteNotification(int index) {
-    setState(() {
-      notifications.removeAt(index);
-    });
-  }
-  */
 
   // ==================== ICON COLOR ====================
 
@@ -154,71 +119,26 @@ class _NotificationPageState extends State<NotificationPage> {
           ),
         ),
         actions: [
-          // ==================== MARK ALL READ ====================
-
-          /*
-          if (unreadCount > 0)
-            TextButton(
-              onPressed: markAllAsRead,
-              child: const Text(
-                'Mark all read',
-                style: TextStyle(
-                  color: AppColors.primary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          */
           const SizedBox(width: 5),
         ],
       ),
 
       // ==================== BODY ====================
-      body: ListView(
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
-        children: [
-          // ==================== NEW ====================
-          // _buildSectionTitle('New'),
-
-          // const SizedBox(height: 10),
-
-          // _buildNotificationCard(notifications[0]),
-          // _buildNotificationCard(notifications[1]),
-
-          const SizedBox(height: 20),
-
-          // ==================== EARLIER ====================
-          _buildSectionTitle('Earlier'),
-
-          const SizedBox(height: 10),
-
-          _buildNotificationCard(notifications[2]),
-          _buildNotificationCard(notifications[3]),
-          _buildNotificationCard(notifications[4]),
-          _buildNotificationCard(notifications[5]),
-        ],
-      ),
+      body: isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : notifications.isEmpty
+              ? _buildEmptyState()
+              : ListView.builder(
+                  physics: const BouncingScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
+                  itemCount: notifications.length,
+                  itemBuilder: (context, index) {
+                    return _buildNotificationCard(notifications[index]);
+                  },
+                ),
 
       // ==================== BOTTOM NAVBAR ====================
       bottomNavigationBar: const BottomNavbar(),
-    );
-  }
-
-  // ==================== SECTION TITLE ====================
-
-  Widget _buildSectionTitle(String title) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2),
-      child: Text(
-        title,
-        style: const TextStyle(
-          color: AppColors.textPrimary,
-          fontSize: 16,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
     );
   }
 
@@ -226,123 +146,129 @@ class _NotificationPageState extends State<NotificationPage> {
 
   Widget _buildNotificationCard(Map<String, dynamic> notification) {
     final bool isRead = notification['isRead'];
-    final Color iconColor = _getIconColor(notification['type']);
+    final Color iconColor = _getIconColor(notification['type'] ?? 'general');
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: isRead
-            ? AppColors.surface
-            : AppColors.primary.withValues(alpha: 0.045),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
+    return GestureDetector(
+      onTap: () {
+        if (!isRead) {
+          markAsRead(notification['id']);
+        }
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
           color: isRead
-              ? AppColors.border
-              : AppColors.primary.withValues(alpha: 0.18),
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // ==================== ICON ====================
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: iconColor.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Icon(notification['icon'], color: iconColor, size: 22),
+              ? AppColors.surface
+              : AppColors.primary.withValues(alpha: 0.045),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isRead
+                ? AppColors.border
+                : AppColors.primary.withValues(alpha: 0.18),
           ),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ==================== ICON ====================
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: iconColor.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Icon(Icons.notifications_outlined, color: iconColor, size: 22),
+            ),
 
-          const SizedBox(width: 12),
+            const SizedBox(width: 12),
 
-          // ==================== CONTENT ====================
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        notification['title'],
-                        style: TextStyle(
-                          color: AppColors.textPrimary,
-                          fontSize: 14,
-                          fontWeight: isRead
-                              ? FontWeight.w600
-                              : FontWeight.w700,
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(width: 8),
-
-                    Text(
-                      notification['time'],
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 10,
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 5),
-
-                Text(
-                  notification['message'],
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 12,
-                    height: 1.4,
-                  ),
-                ),
-
-                // ==================== UNREAD ====================
-                if (!isRead) ...[
-                  const SizedBox(height: 8),
-
+            // ==================== CONTENT ====================
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: const BoxDecoration(
-                          color: AppColors.primary,
-                          shape: BoxShape.circle,
+                      Expanded(
+                        child: Text(
+                          notification['title'],
+                          style: TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 14,
+                            fontWeight: isRead
+                                ? FontWeight.w600
+                                : FontWeight.w700,
+                          ),
                         ),
                       ),
 
-                      const SizedBox(width: 5),
+                      const SizedBox(width: 8),
 
-                      const Text(
-                        'Unread',
-                        style: TextStyle(
-                          color: AppColors.primary,
+                      Text(
+                        notification['time'],
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
                           fontSize: 10,
-                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ],
                   ),
+
+                  const SizedBox(height: 5),
+
+                  Text(
+                    notification['message'],
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 12,
+                      height: 1.4,
+                    ),
+                  ),
+
+                  // ==================== UNREAD ====================
+                  if (!isRead) ...[
+                    const SizedBox(height: 8),
+
+                    Row(
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: const BoxDecoration(
+                            color: AppColors.primary,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+
+                        const SizedBox(width: 5),
+
+                        const Text(
+                          'Unread',
+                          style: TextStyle(
+                            color: AppColors.primary,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   // ==================== EMPTY STATE ====================
 
-  /*
   Widget _buildEmptyState() {
     return Center(
       child: Padding(
@@ -387,5 +313,4 @@ class _NotificationPageState extends State<NotificationPage> {
       ),
     );
   }
-  */
 }

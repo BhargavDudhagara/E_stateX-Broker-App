@@ -1,9 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'package:app/theme/app_colors.dart';
 import 'package:app/utils/routes.dart';
 import 'package:flutter/material.dart';
 import 'package:app/widgets/bottom_navbar.dart';
 import 'package:app/pages/property_detail.dart';
+import 'package:app/services/property_service.dart';
+import 'package:app/models/property_model.dart';
 
 class BuyerHomePage extends StatefulWidget {
   const BuyerHomePage({super.key});
@@ -18,6 +22,7 @@ class _BuyerHomePageState extends State<BuyerHomePage> {
 
   final PageController _pageController = PageController();
   Timer? _bannerTimer;
+  final PropertyService _propertyService = PropertyService();
 
   final List<String> categories = [
     "All",
@@ -35,105 +40,25 @@ class _BuyerHomePageState extends State<BuyerHomePage> {
     'assets/Farm1.png',
   ];
 
-  final List<Map<String, String>> properties = [
-    {
-      "image": "assets/House.png",
-      "name": "Modern Family House",
-      "location": "Rajkot, Gujarat",
-      "price": "₹85 Lakh",
-      "type": "House",
-    },
-    {
-      "image": "assets/House1.png",
-      "name": "Luxury Family Home",
-      "location": "Ahmedabad, Gujarat",
-      "price": "₹92 Lakh",
-      "type": "House",
-    },
-    {
-      "image": "assets/House2.png",
-      "name": "Elegant City House",
-      "location": "Gandhinagar, Gujarat",
-      "price": "₹78 Lakh",
-      "type": "House",
-    },
-    {
-      "image": "assets/Apartment.png",
-      "name": "Premium City Apartment",
-      "location": "Ahmedabad, Gujarat",
-      "price": "₹72 Lakh",
-      "type": "Apartment",
-    },
-    {
-      "image": "assets/Apartment1.png",
-      "name": "Modern Luxury Apartment",
-      "location": "Rajkot, Gujarat",
-      "price": "₹68 Lakh",
-      "type": "Apartment",
-    },
-    {
-      "image": "assets/Vila.png",
-      "name": "Premium Garden Villa",
-      "location": "Gandhinagar, Gujarat",
-      "price": "₹1.25 Cr",
-      "type": "Villa",
-    },
-    {
-      "image": "assets/Vila1.png",
-      "name": "Luxury Private Villa",
-      "location": "Vadodara, Gujarat",
-      "price": "₹1.45 Cr",
-      "type": "Villa",
-    },
-    {
-      "image": "assets/Plot.png",
-      "name": "Residential Plot",
-      "location": "Rajkot, Gujarat",
-      "price": "₹38 Lakh",
-      "type": "Plot",
-    },
-    {
-      "image": "assets/Plot1.png",
-      "name": "Prime Location Plot",
-      "location": "Ahmedabad, Gujarat",
-      "price": "₹52 Lakh",
-      "type": "Plot",
-    },
-    {
-      "image": "assets/Plot2.png",
-      "name": "Developing Area Plot",
-      "location": "Gandhinagar, Gujarat",
-      "price": "₹45 Lakh",
-      "type": "Plot",
-    },
-    {
-      "image": "assets/Farm.png",
-      "name": "Green Farm Land",
-      "location": "Gondal, Gujarat",
-      "price": "₹45 Lakh",
-      "type": "Farm",
-    },
-    {
-      "image": "assets/Farm1.png",
-      "name": "Peaceful Agricultural Farm",
-      "location": "Rajkot, Gujarat",
-      "price": "₹58 Lakh",
-      "type": "Farm",
-    },
-    {
-      "image": "assets/Farm2.png",
-      "name": "Large Green Farm",
-      "location": "Junagadh, Gujarat",
-      "price": "₹75 Lakh",
-      "type": "Farm",
-    },
-  ];
+  List<PropertyModel> properties = [];
 
   final List<Map<String, String>> brokers = [
-    {"image": "assets/Hiren_Broker.png", "name": "Hiren Makvana", "rating": "4.9"},
-    {"image": "assets/Dhruval_Broker.png", "name": "Dhruval Limbad", "rating": "4.8"},
+    {
+      "image": "assets/Hiren_Broker.png",
+      "name": "Hiren Makvana",
+      "rating": "4.9",
+    },
+    {
+      "image": "assets/Dhruval_Broker.png",
+      "name": "Dhruval Limbad",
+      "rating": "4.8",
+    },
     {"image": "assets/Bhargav.png", "name": "Bhargav Patel", "rating": "4.7"},
-    {"image": "assets/Hiren_Broker.png", "name": "Hiren Makvana", "rating": "4.9"},
+    {
+      "image": "assets/Hiren_Broker.png",
+      "name": "Hiren Makvana",
+      "rating": "4.9",
+    },
   ];
 
   final List<Map<String, dynamic>> services = [
@@ -202,7 +127,7 @@ class _BuyerHomePageState extends State<BuyerHomePage> {
     },
   ];
 
-  List<Map<String, String>> get filteredProperties {
+  List<PropertyModel> get filteredProperties {
     if (selectedCategory == 0) {
       return properties;
     }
@@ -210,13 +135,15 @@ class _BuyerHomePageState extends State<BuyerHomePage> {
     final selectedType = categories[selectedCategory];
 
     return properties
-        .where((property) => property["type"] == selectedType)
+        .where((property) => property.propertyType == selectedType)
         .toList();
   }
 
   @override
   void initState() {
     super.initState();
+
+    _loadProperties();
 
     _bannerTimer = Timer.periodic(const Duration(seconds: 3), (timer) {
       if (_pageController.hasClients) {
@@ -235,6 +162,14 @@ class _BuyerHomePageState extends State<BuyerHomePage> {
     });
   }
 
+  void _loadProperties() {
+    _propertyService.getApprovedProperties().listen((data) {
+      setState(() {
+        properties = data;
+      });
+    });
+  }
+
   @override
   void dispose() {
     _bannerTimer?.cancel();
@@ -242,11 +177,13 @@ class _BuyerHomePageState extends State<BuyerHomePage> {
     super.dispose();
   }
 
-  void _openPropertyDetails(Map<String, String> property) {
+  void _openPropertyDetails(PropertyModel property) {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => PropertyDetailsPage(property: property),
+        builder: (context) => PropertyDetailsPage(
+          property: {...property.toMap(), 'id': property.id},
+        ),
       ),
     );
   }
@@ -285,15 +222,15 @@ class _BuyerHomePageState extends State<BuyerHomePage> {
           ),
         ),
         actions: [
-          // IconButton(
-          //   onPressed: () {
-          //     Navigator.pushNamed(context, MyRoutes.calculatorRoute);
-          //   },
-          //   icon: const Icon(
-          //     Icons.calculate_outlined,
-          //     color: AppColors.textPrimary,
-          //   ),
-          // ),
+          IconButton(
+            onPressed: () {
+              Navigator.pushNamed(context, MyRoutes.calculatorRoute);
+            },
+            icon: const Icon(
+              Icons.calculate_outlined,
+              color: AppColors.textPrimary,
+            ),
+          ),
           IconButton(
             onPressed: () {
               Navigator.pushNamed(context, MyRoutes.notificationRoute);
@@ -497,7 +434,6 @@ class _BuyerHomePageState extends State<BuyerHomePage> {
                   itemCount: filteredProperties.length,
                   itemBuilder: (context, index) {
                     final property = filteredProperties[index];
-
                     return GestureDetector(
                       onTap: () => _openPropertyDetails(property),
                       child: Container(
@@ -518,16 +454,18 @@ class _BuyerHomePageState extends State<BuyerHomePage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            ClipRRect(
-                              borderRadius: const BorderRadius.vertical(
-                                top: Radius.circular(16),
-                              ),
-                              child: Image.asset(
-                                property["image"]!,
-                                width: double.infinity,
-                                height: 135,
-                                fit: BoxFit.cover,
-                              ),
+                            Stack(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: const BorderRadius.vertical(
+                                    top: Radius.circular(14),
+                                  ),
+                                  child: _buildPropertyImage(
+                                    property.image,
+                                    135,
+                                  ),
+                                ),
+                              ],
                             ),
                             Padding(
                               padding: const EdgeInsets.all(12),
@@ -535,7 +473,7 @@ class _BuyerHomePageState extends State<BuyerHomePage> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    property["name"]!,
+                                    property.title,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
@@ -555,7 +493,7 @@ class _BuyerHomePageState extends State<BuyerHomePage> {
                                       const SizedBox(width: 3),
                                       Expanded(
                                         child: Text(
-                                          property["location"]!,
+                                          property.location,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
@@ -572,7 +510,7 @@ class _BuyerHomePageState extends State<BuyerHomePage> {
                                         MainAxisAlignment.spaceBetween,
                                     children: [
                                       Text(
-                                        property["price"]!,
+                                        property.price,
                                         style: const TextStyle(
                                           color: AppColors.primary,
                                           fontSize: 15,
@@ -591,7 +529,7 @@ class _BuyerHomePageState extends State<BuyerHomePage> {
                                           ),
                                         ),
                                         child: Text(
-                                          property["type"]!,
+                                          property.propertyType,
                                           style: const TextStyle(
                                             color: AppColors.textSecondary,
                                             fontSize: 10,
@@ -881,12 +819,10 @@ class _BuyerHomePageState extends State<BuyerHomePage> {
                       ),
                     ),
                     TextButton(
-                      onPressed: () {
-                        Navigator.pushNamed(
-                          context,
-                          MyRoutes.priceComparisonRoute,
-                        );
-                      },
+                      onPressed: () => Navigator.pushNamed(
+                        context,
+                        MyRoutes.priceComparisonRoute,
+                      ),
                       child: const Text(
                         "Compare",
                         style: TextStyle(
@@ -902,9 +838,8 @@ class _BuyerHomePageState extends State<BuyerHomePage> {
               const SizedBox(height: 10),
 
               GestureDetector(
-                onTap: () {
-                  Navigator.pushNamed(context, MyRoutes.priceComparisonRoute);
-                },
+                onTap: () =>
+                    Navigator.pushNamed(context, MyRoutes.priceComparisonRoute),
                 child: Container(
                   margin: const EdgeInsets.symmetric(horizontal: 16),
                   padding: const EdgeInsets.all(16),
@@ -962,17 +897,25 @@ class _BuyerHomePageState extends State<BuyerHomePage> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: AppColors.primary,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(
-                          Icons.arrow_forward_rounded,
-                          color: Colors.white,
-                          size: 19,
+                      GestureDetector(
+                        onTap: () {
+                          Navigator.pushNamed(
+                            context,
+                            MyRoutes.priceComparisonRoute,
+                          );
+                        },
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: AppColors.primary,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.arrow_forward_rounded,
+                            color: Colors.white,
+                            size: 19,
+                          ),
                         ),
                       ),
                     ],
@@ -1234,6 +1177,113 @@ class _BuyerHomePageState extends State<BuyerHomePage> {
         ),
       ),
       bottomNavigationBar: const BottomNavbar(),
+    );
+  }
+
+  Widget _buildPropertyImage(String imageUrl, double height) {
+    if (imageUrl.isEmpty) {
+      return Container(
+        height: height,
+        color: AppColors.background,
+        child: const Center(
+          child: Icon(
+            Icons.image_not_supported_outlined,
+            size: 30,
+            color: AppColors.textSecondary,
+          ),
+        ),
+      );
+    }
+
+    if (imageUrl.startsWith('http')) {
+      return Image.network(
+        imageUrl,
+        width: double.infinity,
+        height: height,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) {
+          return Container(
+            height: height,
+            color: AppColors.background,
+            child: const Center(
+              child: Icon(
+                Icons.image_not_supported_outlined,
+                size: 30,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          );
+        },
+      );
+    }
+
+    // Image saved inside Firestore as base64 (no Firebase Storage needed)
+    if (imageUrl.startsWith('data:image')) {
+      return Image.memory(
+        base64Decode(imageUrl.split(',').last),
+        width: double.infinity,
+        height: height,
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        errorBuilder: (context, error, stackTrace) {
+          return Container(
+            height: height,
+            color: AppColors.background,
+            child: const Center(
+              child: Icon(
+                Icons.image_not_supported_outlined,
+                size: 30,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          );
+        },
+      );
+    }
+
+    // Local file picked from the device gallery
+    final localFile = File(imageUrl);
+    if (localFile.existsSync()) {
+      return Image.file(
+        localFile,
+        width: double.infinity,
+        height: height,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) {
+          return Container(
+            height: height,
+            color: AppColors.background,
+            child: const Center(
+              child: Icon(
+                Icons.image_not_supported_outlined,
+                size: 30,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          );
+        },
+      );
+    }
+
+    // Try to load as asset
+    return Image.asset(
+      imageUrl,
+      width: double.infinity,
+      height: height,
+      fit: BoxFit.cover,
+      errorBuilder: (context, error, stackTrace) {
+        return Container(
+          height: height,
+          color: AppColors.background,
+          child: const Center(
+            child: Icon(
+              Icons.image_not_supported_outlined,
+              size: 30,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        );
+      },
     );
   }
 }
