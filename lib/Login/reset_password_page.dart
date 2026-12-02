@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:app/theme/app_colors.dart';
 import 'package:app/utils/routes.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class ResetPasswordPage extends StatefulWidget {
   const ResetPasswordPage({super.key});
@@ -11,6 +12,7 @@ class ResetPasswordPage extends StatefulWidget {
 
 class _ResetPasswordPageState extends State<ResetPasswordPage> {
   final formKey = GlobalKey<FormState>();
+  final FirebaseAuth _auth = FirebaseAuth.instance;
 
   final TextEditingController passwordController = TextEditingController();
   final TextEditingController confirmPasswordController =
@@ -18,8 +20,7 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
 
   bool isPasswordHidden = true;
   bool isConfirmPasswordHidden = true;
-
-  bool changeButton = false;
+  bool isLoading = false;
 
   @override
   void dispose() {
@@ -28,32 +29,64 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
     super.dispose();
   }
 
-  void resetPassword() async {
+  Future<void> resetPassword() async {
     if (!formKey.currentState!.validate()) {
       return;
     }
 
     setState(() {
-      changeButton = true;
+      isLoading = true;
     });
 
-    await Future.delayed(const Duration(seconds: 1));
+    try {
+      final user = _auth.currentUser;
+      if (user == null) {
+        throw Exception('No user logged in');
+      }
 
-    if (!mounted) return;
+      await user.updatePassword(passwordController.text.trim());
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Password reset successfully")),
-    );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Password reset successfully"),
+            backgroundColor: AppColors.success,
+          ),
+        );
 
-    await Future.delayed(const Duration(milliseconds: 500));
+        await Future.delayed(const Duration(milliseconds: 500));
 
-    if (!mounted) return;
+        if (mounted) {
+          Navigator.pushNamedAndRemoveUntil(
+            context,
+            MyRoutes.loginRoute,
+            (route) => false,
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        String errorMessage = 'Failed to reset password';
+        if (e.toString().contains('weak-password')) {
+          errorMessage = 'Password is too weak';
+        } else if (e.toString().contains('requires-recent-login')) {
+          errorMessage = 'Please try again';
+        }
 
-    Navigator.pushNamedAndRemoveUntil(
-      context,
-      MyRoutes.loginRoute,
-      (route) => false,
-    );
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(errorMessage),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
+    }
   }
 
   @override
@@ -254,39 +287,25 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                 // Reset Password Button
                 Align(
                   alignment: Alignment.center,
-
                   child: Material(
                     color: AppColors.primary,
-
-                    borderRadius: BorderRadius.circular(changeButton ? 28 : 12),
-
+                    borderRadius: BorderRadius.circular(12),
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(
-                        changeButton ? 28 : 12,
-                      ),
-
+                      borderRadius: BorderRadius.circular(12),
                       splashColor: AppColors.white.withValues(alpha: 0.25),
-
-                      onTap: () {
-                        resetPassword();
-                      },
-
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 1000),
-
-                        alignment: Alignment.center,
-
-                        width: changeButton
-                            ? 54
-                            : MediaQuery.of(context).size.width - 56,
-
+                      onTap: isLoading ? null : resetPassword,
+                      child: Container(
+                        width: MediaQuery.of(context).size.width - 56,
                         height: 54,
-
-                        child: changeButton
-                            ? const Icon(
-                                Icons.done,
-                                color: AppColors.white,
-                                size: 25,
+                        alignment: Alignment.center,
+                        child: isLoading
+                            ? const SizedBox(
+                                height: 24,
+                                width: 24,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                ),
                               )
                             : const Text(
                                 "Reset Password",

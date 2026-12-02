@@ -17,8 +17,7 @@ class _RegisterPageState extends State<RegisterPage> {
   bool isConfirmPasswordHidden = true;
   bool changeButton = false;
 
-  // Broker registration is currently disabled.
-  // String selectedRole = "Buyer";
+  String selectedRole = "Buyer";
 
   final _formkey = GlobalKey<FormState>();
 
@@ -29,9 +28,8 @@ class _RegisterPageState extends State<RegisterPage> {
   final passwordController = TextEditingController();
   final confirmPasswordController = TextEditingController();
 
-  // Broker registration fields are kept for future use.
-  // final companyController = TextEditingController();
-  // final experienceController = TextEditingController();
+  final companyController = TextEditingController();
+  final experienceController = TextEditingController();
 
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -45,9 +43,8 @@ class _RegisterPageState extends State<RegisterPage> {
     passwordController.dispose();
     confirmPasswordController.dispose();
 
-    // Broker fields - disabled for now.
-    // companyController.dispose();
-    // experienceController.dispose();
+    companyController.dispose();
+    experienceController.dispose();
 
     super.dispose();
   }
@@ -78,9 +75,6 @@ class _RegisterPageState extends State<RegisterPage> {
     );
   }
 
-  /*
-  Broker role selection is disabled for now.
-
   Widget roleButton(String role, IconData icon) {
     final isSelected = selectedRole == role;
 
@@ -95,14 +89,10 @@ class _RegisterPageState extends State<RegisterPage> {
           duration: const Duration(milliseconds: 250),
           padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: BoxDecoration(
-            color: isSelected
-                ? AppColors.primary
-                : AppColors.background,
+            color: isSelected ? AppColors.primary : AppColors.background,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: isSelected
-                  ? AppColors.primary
-                  : AppColors.border,
+              color: isSelected ? AppColors.primary : AppColors.border,
             ),
           ),
           child: Column(
@@ -110,17 +100,13 @@ class _RegisterPageState extends State<RegisterPage> {
               Icon(
                 icon,
                 size: 22,
-                color: isSelected
-                    ? AppColors.white
-                    : AppColors.textSecondary,
+                color: isSelected ? AppColors.white : AppColors.textSecondary,
               ),
               const SizedBox(height: 5),
               Text(
                 role,
                 style: TextStyle(
-                  color: isSelected
-                      ? AppColors.white
-                      : AppColors.textPrimary,
+                  color: isSelected ? AppColors.white : AppColors.textPrimary,
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),
@@ -132,9 +118,7 @@ class _RegisterPageState extends State<RegisterPage> {
     );
   }
 
-  Widget additionalFields({
-    required ValueKey<String> key,
-  }) {
+  Widget additionalFields({required ValueKey<String> key}) {
     if (selectedRole == "Buyer") {
       return const SizedBox.shrink();
     }
@@ -163,9 +147,7 @@ class _RegisterPageState extends State<RegisterPage> {
         TextFormField(
           controller: experienceController,
           keyboardType: TextInputType.number,
-          inputFormatters: [
-            FilteringTextInputFormatter.digitsOnly,
-          ],
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           decoration: fieldDecoration(
             label: "Experience",
             hint: "Years of experience",
@@ -189,9 +171,7 @@ class _RegisterPageState extends State<RegisterPage> {
           decoration: BoxDecoration(
             color: AppColors.primary.withValues(alpha: 0.07),
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: AppColors.primary.withValues(alpha: 0.2),
-            ),
+            border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -218,7 +198,6 @@ class _RegisterPageState extends State<RegisterPage> {
       ],
     );
   }
-  */
 
   Future<void> registerUser() async {
     if (!_formkey.currentState!.validate()) {
@@ -235,9 +214,7 @@ class _RegisterPageState extends State<RegisterPage> {
       final fullName = fullNameController.text.trim();
       final phone = phoneController.text.trim();
       final location = locationController.text.trim();
-
-      // Broker registration is disabled.
-      // final isBroker = selectedRole == "Broker";
+      final isBroker = selectedRole == "Broker";
 
       final UserCredential userCredential = await _auth
           .createUserWithEmailAndPassword(email: email, password: password);
@@ -259,20 +236,17 @@ class _RegisterPageState extends State<RegisterPage> {
         "email": email,
         "phone": phone,
         "location": location,
-        "role": "Buyer",
+        "role": selectedRole,
         "createdAt": FieldValue.serverTimestamp(),
       };
 
-      /*
-      Broker data is disabled for now.
-
+      // Extra broker fields
       if (isBroker) {
         userData.addAll({
           "agency": companyController.text.trim(),
           "experience": experienceController.text.trim(),
           "city": location,
-          "brokerId":
-              "BRK-${user.uid.substring(0, 5).toUpperCase()}",
+          "brokerId": "BRK-${user.uid.substring(0, 5).toUpperCase()}",
           "verification": "Incomplete",
           "account": "Active",
           "paymentStatus": "Unpaid",
@@ -281,15 +255,12 @@ class _RegisterPageState extends State<RegisterPage> {
           "documents": [],
         });
       }
-      */
 
       await _firestore.collection("users").doc(user.uid).set(userData);
 
       if (!mounted) return;
 
-      /*
-      Broker verification flow is disabled for now.
-
+      // Broker: login rahega, verification page pe jayega
       if (isBroker) {
         setState(() {
           changeButton = false;
@@ -297,9 +268,7 @@ class _RegisterPageState extends State<RegisterPage> {
 
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text(
-              "Account created. Please complete verification.",
-            ),
+            content: Text("Account created. Please complete verification."),
           ),
         );
 
@@ -310,8 +279,8 @@ class _RegisterPageState extends State<RegisterPage> {
 
         return;
       }
-      */
 
+      // Buyer: pehle jaisa
       await _auth.signOut();
 
       if (!mounted) return;
@@ -432,33 +401,12 @@ class _RegisterPageState extends State<RegisterPage> {
 
                       const SizedBox(height: 10),
 
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        decoration: BoxDecoration(
-                          color: AppColors.primary,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: AppColors.primary),
-                        ),
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.person_search_outlined,
-                              size: 22,
-                              color: AppColors.white,
-                            ),
-                            SizedBox(width: 8),
-                            Text(
-                              "Buyer",
-                              style: TextStyle(
-                                color: AppColors.white,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
+                      Row(
+                        children: [
+                          roleButton("Buyer", Icons.person_search_outlined),
+                          const SizedBox(width: 10),
+                          roleButton("Broker", Icons.business_center_outlined),
+                        ],
                       ),
 
                       const SizedBox(height: 28),
@@ -548,6 +496,13 @@ class _RegisterPageState extends State<RegisterPage> {
                       ),
 
                       const SizedBox(height: 22),
+
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 300),
+                        child: additionalFields(key: ValueKey(selectedRole)),
+                      ),
+
+                      if (selectedRole == "Broker") const SizedBox(height: 22),
 
                       TextFormField(
                         controller: passwordController,

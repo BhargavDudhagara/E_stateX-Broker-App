@@ -14,7 +14,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
 
   final TextEditingController emailController = TextEditingController();
 
-  bool changeButton = false;
+  bool isLoading = false;
 
   @override
   void dispose() {
@@ -28,24 +28,40 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     }
 
     setState(() {
-      changeButton = true;
+      isLoading = true;
     });
 
-    await Future.delayed(const Duration(seconds: 1));
+    try {
+      // Navigate to OTP verification page
+      if (mounted) {
+        Navigator.pushNamed(
+          context,
+          MyRoutes.otpVerificationRoute,
+          arguments: emailController.text.trim(),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        String errorMessage = 'Failed to send reset email';
+        if (e.toString().contains('user-not-found')) {
+          errorMessage = 'No user found with this email';
+        } else if (e.toString().contains('invalid-email')) {
+          errorMessage = 'Invalid email address';
+        }
 
-    if (!mounted) return;
-
-    await Navigator.pushNamed(
-      context,
-      MyRoutes.resetPasswordRoute,
-      arguments: emailController.text.trim(),
-    );
-
-    if (!mounted) return;
-
-    setState(() {
-      changeButton = false;
-    });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(errorMessage),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
+    }
   }
 
   @override
@@ -170,39 +186,33 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                   alignment: Alignment.center,
                   child: Material(
                     color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(changeButton ? 28 : 12),
+                    borderRadius: BorderRadius.circular(12),
 
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(
-                        changeButton ? 28 : 12,
-                      ),
+                      borderRadius: BorderRadius.circular(12),
 
                       splashColor: AppColors.white.withValues(alpha: 0.25),
 
-                      onTap: () {
-                        sendResetLink();
-                      },
+                      onTap: isLoading ? null : sendResetLink,
 
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 1000),
+                      child: Container(
+                        width: MediaQuery.of(context).size.width - 56,
+                        height: 54,
                         alignment: Alignment.center,
 
-                        width: changeButton
-                            ? 54
-                            : MediaQuery.of(context).size.width - 56,
-
-                        height: 54,
-
-                        child: changeButton
-                            ? const Icon(
-                                Icons.done,
-                                color: AppColors.white,
-                                size: 25,
+                        child: isLoading
+                            ? const SizedBox(
+                                height: 24,
+                                width: 24,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                ),
                               )
                             : const Text(
                                 "Continue",
                                 style: TextStyle(
-                                  color: AppColors.white,
+                                  color: Colors.white,
                                   fontSize: 17,
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -222,7 +232,6 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                         MyRoutes.loginRoute,
                       );
                     },
-
                     child: const Text(
                       "Back to Login",
                       style: TextStyle(
