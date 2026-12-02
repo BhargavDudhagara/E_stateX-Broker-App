@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:app/theme/app_colors.dart';
 import 'package:app/utils/routes.dart';
+import 'package:app/pages/Buyer_home_page.dart';
+import 'package:app/pages/search_page.dart';
+import 'package:app/pages/wishlist_page.dart';
+import 'package:app/pages/visit_page.dart';
+import 'package:app/pages/Profile/profile_page.dart' as profile;
 
 class BottomNavbar extends StatefulWidget {
   const BottomNavbar({super.key});
@@ -97,8 +102,7 @@ class _BottomNavbarState extends State<BottomNavbar> {
               transitionDuration: const Duration(milliseconds: 200),
               reverseTransitionDuration: const Duration(milliseconds: 180),
               pageBuilder: (context, animation, secondaryAnimation) {
-                // return _getPage(index);
-                return const SizedBox();
+                return _getPage(index);
               },
               transitionsBuilder:
                   (context, animation, secondaryAnimation, child) {
@@ -151,5 +155,25 @@ class _BottomNavbarState extends State<BottomNavbar> {
     );
   }
 
- 
+  Widget _getPage(int index) {
+    switch (index) {
+      case 0:
+        return const BuyerHomePage();
+
+      case 1:
+        return const SearchPage();
+
+      case 2:
+        return const WishlistPage();
+
+      case 3:
+        return const VisitsPage();
+
+      case 4:
+        return const profile.ProfilePage();
+
+      default:
+        return const BuyerHomePage();
+    }
+  }
 }

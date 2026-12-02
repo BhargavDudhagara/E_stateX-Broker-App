@@ -1,7 +1,8 @@
-// import 'package:app/Login/login_page.dart';
+import 'package:app/Login/login_page.dart';
 import 'package:flutter/material.dart';
 import 'package:app/theme/app_colors.dart';
 import 'package:app/widgets/admin_bottom_navbar.dart';
+import 'package:app/services/notification_service.dart';
 
 class AdminProfilePage extends StatefulWidget {
   const AdminProfilePage({super.key});
@@ -12,6 +13,7 @@ class AdminProfilePage extends StatefulWidget {
 
 class _AdminProfilePageState extends State<AdminProfilePage> {
   bool notificationsEnabled = true;
+  final NotificationService _notificationService = NotificationService();
 
   @override
   Widget build(BuildContext context) {
@@ -96,6 +98,13 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
                   notificationsEnabled = value;
                 });
               },
+            ),
+
+            _settingTile(
+              icon: Icons.send_outlined,
+              title: 'Send Notification',
+              subtitle: 'Send notifications to all users',
+              onTap: _showSendNotification,
             ),
 
             const SizedBox(height: 22),
@@ -593,6 +602,106 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
     );
   }
 
+  void _showSendNotification() {
+    final titleController = TextEditingController();
+    final bodyController = TextEditingController();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (context) {
+        return Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 20,
+            bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Send Notification',
+                style: TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+
+              const SizedBox(height: 20),
+
+              TextField(
+                controller: titleController,
+                decoration: const InputDecoration(
+                  labelText: 'Notification Title',
+                  prefixIcon: Icon(Icons.title),
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              TextField(
+                controller: bodyController,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  labelText: 'Notification Message',
+                  prefixIcon: Icon(Icons.message),
+                ),
+              ),
+
+              const SizedBox(height: 18),
+
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () async {
+                    if (titleController.text.trim().isEmpty ||
+                        bodyController.text.trim().isEmpty) {
+                      ScaffoldMessenger.of(this.context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Please fill all fields'),
+                        ),
+                      );
+                      return;
+                    }
+
+                    try {
+                      await _notificationService.sendNotificationToAll(
+                        title: titleController.text.trim(),
+                        body: bodyController.text.trim(),
+                      );
+
+                      Navigator.pop(context);
+
+                      ScaffoldMessenger.of(this.context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Notification sent successfully'),
+                        ),
+                      );
+                    } catch (e) {
+                      ScaffoldMessenger.of(this.context).showSnackBar(
+                        SnackBar(
+                          content: Text('Failed to send notification: $e'),
+                        ),
+                      );
+                    }
+                  },
+                  child: const Text('Send Notification'),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   void _showAnalytics() {
     showModalBottomSheet(
       context: context,
@@ -757,8 +866,7 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
             TextButton(
               onPressed: () => Navigator.push(
                 context,
-                // MaterialPageRoute(builder: (context) => const LoginPage()),
-                MaterialPageRoute(builder: (context) => const Scaffold()),
+                MaterialPageRoute(builder: (context) => const LoginPage()),
               ),
               child: const Text('Cancel'),
             ),
